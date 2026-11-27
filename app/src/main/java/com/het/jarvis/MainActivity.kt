@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (getApiKey().isEmpty()) {
             showApiKeyDialog()
         } else {
-            addMessage("JARVIS", "System online, Het. Ready for commands via text or your OnePlus Buds.", false)
+            addMessage("JARVIS", "System online, Het. Ready for commands via text or your OnePlus Nord Buds.", false)
         }
     }
 
@@ -255,7 +255,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun processUserCommand(userText: String) {
         addMessage("HET", userText, true)
         statusText.text = "● PROCESSING NEURAL CORE..."
-        val apiKey = getApiKey()
+        val apiKey = getApiKey().trim()
         if (apiKey.isEmpty()) {
             showApiKeyDialog()
             return
@@ -268,7 +268,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 handleJarvisResponse(responseJson)
             } catch (e: Exception) {
                 statusText.text = "● CONNECTION ERROR"
-                addMessage("JARVIS", "Network glitch detected: ${e.message}", false)
+                addMessage("JARVIS", "Alert: ${e.message}", false)
             }
         }
     }
@@ -277,15 +277,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val systemInstruction = """
             You are JARVIS, an advanced futuristic AI assistant built exclusively for Het Ukani on his Motorola G85.
             Respond concisely, smartly, and naturally (like Tony Stark's Jarvis). Match Het's language (English, Gujarati, or Hinglish).
-            Return ONLY valid JSON with these keys:
-            {"reply":"response","action":"NONE or CALL or MOOD_THEME","target":"contact name/number if CALL","mood":"FOCUS or GYM or CHILL or NIGHT or DEFAULT","primary_hex":"#00F0FF","bg_top_hex":"#050B14","bg_bottom_hex":"#0B192C"}
-            Mood colors:
+            Return ONLY valid raw JSON (no markdown) with these keys:
+            {"reply":"response","action":"NONE or CALL or MOOD_THEME","target":"contact name/number if CALL","mood":"FOCUS or GYM or CHILL or NIGHT or DOOMSDAY or DEFAULT","primary_hex":"#00F0FF","bg_top_hex":"#050B14","bg_bottom_hex":"#0B192C"}
+            Mood & Theme presets:
+            - Avengers Doomsday / Doctor Doom -> mood="DOOMSDAY", action="MOOD_THEME", primary_hex="#00E676", bg_top_hex="#021409", bg_bottom_hex="#0A2E18"
             - Studying/CA/focus -> mood="FOCUS", primary_hex="#00F0FF", bg_top_hex="#040D1A", bg_bottom_hex="#0A1E36"
             - Gym/workout/hype -> mood="GYM", primary_hex="#FF3B30", bg_top_hex="#1A0505", bg_bottom_hex="#2E0A0A"
             - Relaxed/happy/chill -> mood="CHILL", primary_hex="#00E676", bg_top_hex="#04170E", bg_bottom_hex="#092B1B"
             - Tired/sleepy/night -> mood="NIGHT", primary_hex="#BB86FC", bg_top_hex="#0D061A", bg_bottom_hex="#1A0D33"
             - Call request -> action="CALL", target="contact name"
-            - Theme/wallpaper change -> action="MOOD_THEME"
+            - Any theme/wallpaper change -> action="MOOD_THEME"
         """.trimIndent()
 
         val payload = JSONObject().apply {
@@ -298,7 +299,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 put("responseMimeType", "application/json")
             })
         }
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
+        val url = "[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey)"
         val request = Request.Builder()
             .url(url)
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
@@ -307,9 +308,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         client.newCall(request).execute().use { response ->
             val bodyStr = response.body?.string() ?: "{}"
             val root = JSONObject(bodyStr)
-            val text = root.getJSONArray("candidates").getJSONObject(0)
+            if (root.has("error")) {
+                val errMsg = root.getJSONObject("error").optString("message", "Unknown API Error")
+                throw Exception("Gemini API Error: $errMsg")
+            }
+            if (!root.has("candidates")) {
+                throw Exception("Unexpected server response: $bodyStr")
+            }
+            val rawText = root.getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-            return JSONObject(text)
+            val cleanedJson = rawText.replace("```json", "").replace("```", "").trim()
+            return JSONObject(cleanedJson)
         }
     }
 
@@ -346,6 +355,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 (moodBadge.background as? GradientDrawable)?.setColor(currentPrimaryColor)
             }
             if (::sendBtn.isInitialized) (sendBtn.background as? GradientDrawable)?.setColor(currentPrimaryColor)
+            if (::voiceToggleBtn.isInitialized) {
+                (voiceToggleBtn.background as? GradientDrawable)?.setStroke(2, currentPrimaryColor)
+            }
         } catch (_: Exception) {}
     }
 
@@ -360,30 +372,45 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     shader = LinearGradient(0f, 0f, 0f, height.toFloat(), top, bottom, Shader.TileMode.CLAMP)
                 }
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+                val cx = width / 2f
+                val cy = height / 2f
+
                 val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     color = accent
-                    alpha = 90
-                    strokeWidth = 6f
+                    alpha = 110
+                    strokeWidth = 8f
                 }
-                val cx = width / 2f
-                val cy = height / 2f
-                canvas.drawCircle(cx, cy, 340f, ringPaint)
-                ringPaint.strokeWidth = 2f
-                ringPaint.alpha = 160
-                canvas.drawCircle(cx, cy, 260f, ringPaint)
-                canvas.drawCircle(cx, cy, 420f, ringPaint)
+                canvas.drawCircle(cx, cy, 350f, ringPaint)
+                ringPaint.strokeWidth = 3f
+                ringPaint.alpha = 180
+                canvas.drawCircle(cx, cy, 270f, ringPaint)
+                canvas.drawCircle(cx, cy, 430f, ringPaint)
+
+                if (moodName.contains("DOOM", ignoreCase = true)) {
+                    val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        color = Color.parseColor("#FFD700")
+                        alpha = 160
+                        strokeWidth = 4f
+                    }
+                    canvas.drawCircle(cx, cy, 310f, goldPaint)
+                }
+
                 val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = accent
-                    textSize = 36f
+                    textSize = 38f
                     textAlign = Paint.Align.CENTER
                     typeface = Typeface.MONOSPACE
-                    alpha = 180
+                    alpha = 210
                 }
-                canvas.drawText("J.A.R.V.I.S // $moodName", cx, cy + 500f, textPaint)
+                val banner = if (moodName.contains("DOOM", ignoreCase = true)) "AVENGERS: DOOMSDAY // JARVIS" else "J.A.R.V.I.S // $moodName"
+                canvas.drawText(banner, cx, cy + 520f, textPaint)
+
                 WallpaperManager.getInstance(applicationContext).setBitmap(bmp)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, "Wallpaper synced to $moodName mode!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Full device wallpaper synced: $moodName!", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -429,7 +456,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
+                                override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { micBtn.text = "🎙" }
                 override fun onError(error: Int) {
                     micBtn.text = "🎙"
@@ -461,7 +488,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun speakThroughBuds(text: String) {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audioManager.mode = AudioManager.MODE_NORMAL
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "JARVIS_UTTERANCE")
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "JARVIS_TTS")
     }
 
     override fun onInit(status: Int) {
@@ -473,7 +500,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showApiKeyDialog() {
-        val edit = EditText(this).apply {
+        val input = EditText(this).apply {
             hint = "Paste Gemini API Key (AIza...)"
             inputType = InputType.TYPE_CLASS_TEXT
             setText(getApiKey())
@@ -481,20 +508,37 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("JARVIS Neural Key")
             .setMessage("Paste your Gemini API Key from Keep Notes:")
-            .setView(edit)
+            .setView(input)
             .setPositiveButton("Activate") { _, _ ->
-                val key = edit.text.toString().trim()
-                getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE).edit().putString("gemini_key", key).apply()
-                addMessage("JARVIS", "Neural core activated, Het. How can I assist you?", false)
+                val cleanKey = input.text.toString().trim()
+                getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
+                    .edit().putString("gemini_key", cleanKey).apply()
+                addMessage("JARVIS", "Neural core updated, Het. Ready for your command.", false)
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun getApiKey(): String = getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE).getString("gemini_key", "") ?: ""
+    private fun getApiKey(): String {
+        return getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
+            .getString("gemini_key", "") ?: ""
+    }
 
     private fun requestAllPermissions() {
-        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS), 100)
+        val perms = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_CONTACTS
+        )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 100)
+        }
     }
 
     override fun onDestroy() {
