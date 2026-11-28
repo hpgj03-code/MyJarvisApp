@@ -59,7 +59,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
     private var isVoiceOutputEnabled = true
-    private var isBossModeActive = false
     private var studyTimer: CountDownTimer? = null
 
     private var currentPrimaryHex = "#00E676"
@@ -154,7 +153,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setPadding(24, 32, 24, 20)
         }
 
-        // Header Row
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -209,7 +207,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         topRow.addView(keyBtn)
         rootLayout.addView(topRow)
 
-        // Status Bar
         statusBarText = TextView(this).apply {
             textSize = 11f
             typeface = Typeface.MONOSPACE
@@ -221,7 +218,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         updateStatusBar()
         rootLayout.addView(statusBarText)
 
-        // Quick Action Hub Row
         val quickRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -255,7 +251,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         quickRow.addView(modesBtn)
         rootLayout.addView(quickRow)
 
-        // Chat Scroll
         chatScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
@@ -265,7 +260,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         chatScroll.addView(chatContainer)
         rootLayout.addView(chatScroll)
 
-        // Input Row
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -396,31 +390,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         addMessage("HET", rawInput)
         val lower = rawInput.lowercase(Locale.getDefault()).trim()
 
-        // Boss Mode ("Clean Slate")
         if (lower.contains("clean slate") || lower.contains("boss mode")) {
             activateBossModeCleanSlate()
             return
         }
 
-        // Gym Beast Mode ("Max Power")
         if (lower.contains("max power") || lower.contains("beast mode")) {
             activateGymBeastMode()
             return
         }
 
-        // Mark VII Vision Camera
         if (lower.contains("vision") || lower.contains("scan") || lower.contains("camera")) {
             launchMarkVIIVision()
             return
         }
 
-        // 1-2 Second Direct Call
         if (lower.startsWith("call ")) {
             val name = rawInput.substring(5).trim()
             if (name.isNotEmpty()) { makeDirectCall(name); return }
         }
 
-        // WhatsApp Draft
         if (lower.startsWith("whatsapp ")) {
             val rest = rawInput.substring(9).trim()
             val parts = rest.split(" ", limit = 2)
@@ -428,7 +417,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
 
-        // Voice Notes Saver
         if (lower.startsWith("note:") || lower.startsWith("note ") || lower.startsWith("save note")) {
             val noteText = rawInput.substringAfter(" ").trim()
             val stamp = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())
@@ -440,7 +428,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
 
-        // Gym & Supplement Instant Logging
         if (lower.contains("creatine done") || lower.contains("creatine lidhu")) {
             prefs.edit().putBoolean("creatine_done", true).apply()
             updateStatusBar()
@@ -478,7 +465,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             addMessage("JARVIS", r); speak(r); return
         }
 
-        // System Controls
         if (lower.contains("bluetooth")) {
             startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             addMessage("JARVIS", "Opening Bluetooth for OnePlus Nord Buds 3r."); return
@@ -489,4 +475,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         if (lower.startsWith("play ")) {
             val song = rawInput.substring(5).trim()
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_quer
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(song)}"))
+            startActivity(intent)
+            addMessage("JARVIS", "Launching '$song' on media player."); return
+        }
+
+        val apiKey = getApiKey()
+        if (apiKey.isEmpty()) {
+            addMessage("JARVIS", "Offline Mode: Tap 🔑 above to add your Gemini API Key for full AI & Themes.")
+            return
+        }
+        askGemini(rawInput, apiKey)
+    }
+
+    private fun activateBossModeCl
